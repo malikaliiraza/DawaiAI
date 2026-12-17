@@ -1,0 +1,115 @@
+/// English / Urdu strings for the main UI. Medicine names always stay
+/// exactly as the user typed them, in either language.
+library;
+
+class AppStrings {
+  const AppStrings(this.language);
+
+  /// `'en'` or `'ur'`.
+  final String language;
+
+  bool get isUrdu => language == 'ur';
+
+  String _pick(String en, String ur) => isUrdu ? ur : en;
+
+  String get appName => 'DawaiAI';
+  String get tagline => _pick(
+    'Your prescription, organised into a daily timetable.',
+    'آپ کی پرچی، روزانہ کے ٹائم ٹیبل کی صورت میں۔',
+  );
+
+  String get disclaimer => _pick(
+    'DawaiAI only organises what you typed from your prescription. '
+        'It does not read photos, diagnose, or recommend any medicine '
+        'or dose. Always follow your doctor or pharmacist — if '
+        'anything here looks different from your prescription, the '
+        'prescription wins.',
+    'DawaiAI صرف وہی ترتیب دیتا ہے جو آپ نے اپنی پرچی سے لکھا۔ '
+        'یہ تصویر نہیں پڑھتا، بیماری کی تشخیص نہیں کرتا اور کوئی دوا '
+        'یا خوراک تجویز نہیں کرتا۔ ہمیشہ اپنے ڈاکٹر یا فارماسسٹ کی '
+        'ہدایت پر عمل کریں — اگر یہاں کچھ پرچی سے مختلف لگے تو پرچی '
+        'ہی درست ہے۔',
+  );
+
+  String get today => _pick('Today', 'آج');
+  String get medicines => _pick('Medicines', 'دوائیاں');
+  String get add => _pick('Add', 'شامل کریں');
+  String get todaysDoses => _pick("Today's doses", 'آج کی خوراکیں');
+  String get taken => _pick('Taken', 'لے لی');
+  String get adherenceToday => _pick('Taken today', 'آج لی گئی');
+  String get adherenceOverall => _pick('Overall so far', 'اب تک مجموعی');
+  String get noDosesToday => _pick(
+    'No doses scheduled for today. Add your prescription lines in '
+        'the Add tab and they will appear here as a timetable.',
+    'آج کے لیے کوئی خوراک مقرر نہیں۔ شامل کریں والے خانے میں پرچی '
+        'کی سطریں لکھیں، وہ یہاں ٹائم ٹیبل بن کر آ جائیں گی۔',
+  );
+  String get noMedicines =>
+      _pick('No medicines yet.', 'ابھی کوئی دوا شامل نہیں۔');
+  String get pasteTitle => _pick(
+    'Type or paste prescription lines',
+    'پرچی کی سطریں لکھیں یا چسپاں کریں',
+  );
+  String get pasteHint => _pick(
+    'One medicine per line, exactly as the doctor wrote it. '
+        'For example:\nTab Paracetamol 500mg 1-0-1 for 5 days\n'
+        'Cap Amoxicillin 250mg 1-1-1 x 7 days after food',
+    'ہر سطر میں ایک دوا، بالکل جیسے ڈاکٹر نے لکھی۔ مثال:\n'
+        'Tab Paracetamol 500mg 1-0-1 for 5 days\n'
+        'Cap Amoxicillin 250mg 1-1-1 x 7 days after food',
+  );
+  String get startDate => _pick('Course starts', 'دوا شروع ہونے کی تاریخ');
+  String get preview => _pick('Check lines', 'سطریں جانچیں');
+  String get saveAll =>
+      _pick('Save to my medicines', 'میری دوائیوں میں محفوظ کریں');
+  String get previewTitle =>
+      _pick('What DawaiAI understood', 'DawaiAI نے یہ سمجھا');
+  String get notRecognised => _pick(
+    'Schedule not recognised — kept exactly as written, no timetable.',
+    'اوقات سمجھ نہیں آئے — جیسا لکھا تھا ویسا ہی رکھا، ٹائم ٹیبل نہیں بنا۔',
+  );
+  String get manualTitle =>
+      _pick('Add one medicine by hand', 'ایک دوا خود شامل کریں');
+  String get medicineName =>
+      _pick('Medicine name (as written)', 'دوا کا نام (جیسا لکھا ہے)');
+  String get strength =>
+      _pick('Strength, e.g. 500mg (optional)', 'طاقت، مثلاً 500mg (اختیاری)');
+  String get schedule => _pick('Schedule', 'اوقات');
+  String get durationDays => _pick('For how many days?', 'کتنے دن کے لیے؟');
+  String get foodTiming => _pick('Food timing', 'کھانے سے تعلق');
+  String get addMedicine => _pick('Add medicine', 'دوا شامل کریں');
+  String get delete => _pick('Delete', 'حذف کریں');
+  String get cancel => _pick('Cancel', 'منسوخ');
+  String get deleteConfirm => _pick(
+    'Delete this medicine and its timetable?',
+    'یہ دوا اور اس کا ٹائم ٹیبل حذف کر دیں؟',
+  );
+  String get doseTimes => _pick('Dose times', 'خوراک کے اوقات');
+  String get doseTimesHint => _pick(
+    'The clock time shown for each part of the day. Change them to '
+        'match your own routine.',
+    'دن کے ہر حصے کے لیے دکھایا جانے والا وقت۔ اپنے معمول کے مطابق '
+        'بدل لیں۔',
+  );
+  String get totalDoses => _pick('Total doses', 'کل خوراکیں');
+  String get remaining => _pick('Remaining from today', 'آج سے باقی');
+  String get endsOn => _pick('Ends', 'ختم ہوگی');
+  String get startsOn => _pick('Starts', 'شروع');
+  String get noEndDate => _pick(
+    'No duration written — no end date',
+    'مدت نہیں لکھی — اختتامی تاریخ نہیں',
+  );
+  String get saved => _pick('Saved.', 'محفوظ ہو گئی۔');
+  String get enterNameFirst => _pick(
+    'Write the medicine name first, exactly as on the prescription.',
+    'پہلے دوا کا نام لکھیں، بالکل جیسا پرچی پر ہے۔',
+  );
+  String get pasteFirst => _pick(
+    'Type or paste at least one prescription line first.',
+    'پہلے کم از کم ایک سطر لکھیں یا چسپاں کریں۔',
+  );
+  String get checkFirst => _pick(
+    'Check the lines first so you can see what was understood.',
+    'پہلے سطریں جانچیں تاکہ دیکھ سکیں کہ کیا سمجھ آیا۔',
+  );
+}
