@@ -1,0 +1,86 @@
+# DawaiAI
+
+**Your prescription, organised into a daily timetable — Pakistan-first, Urdu-friendly, and fully offline.**
+
+In Pakistan, a prescription often comes home as a slip full of shorthand: `1-0-1`, `BD`, `TDS`, "after food". Families then have to remember which tablet belongs to which part of the day, for how many days, and whether today's dose was taken. DawaiAI turns those exact lines into a clear morning / afternoon / evening / night timetable you can tick off, in English or Urdu (full right-to-left layout).
+
+## Honest scope — read this first
+
+DawaiAI is a **rule-based organiser**, not a medical product:
+
+- **No OCR.** It does not read photos or scans of prescriptions. You type or paste each line exactly as your doctor wrote it.
+- **No AI model.** Parsing is plain, testable rules for well-known schedule shorthand.
+- **No medical advice.** It never diagnoses, never recommends a medicine, and never suggests or changes a dose. It only organises what you entered.
+- **It never guesses.** If a line's schedule is not recognised, the line is kept exactly as written, flagged with a warning, and given no timetable. If no duration is written, no end date is invented.
+- Always follow your doctor or pharmacist. If anything in the app looks different from your prescription, the prescription wins.
+
+This disclaimer is shown prominently inside the app, in English and Urdu.
+
+## What it does (v0.1.0)
+
+- **Prescription line parser** — recognises patterns (`1-0-1`, `1-1-1`, `0-0-1`, four-part `1-1-1-1`, half quantities), frequency codes (OD, BD, TDS, QDS, HS) and plain words ("twice daily", "at bedtime"), durations (`for 5 days`, `x 7 days`, `for 2 weeks`), food timing (before / after / with food), dosage forms (Tab, Cap, Syp, …), strengths (`500mg`, `250 mg`) and spoon doses (`2 tsp BD`). `SOS` / `PRN` lines are treated as as-needed and get no fixed timetable.
+- **Paste import with preview** — paste a whole prescription, one medicine per line, check what was understood (including warnings), then save.
+- **Manual add** — name, strength, schedule, duration and food timing through a simple form.
+- **Schedule generator** — from the course start date it builds dated dose slots, total doses, end date and remaining doses. Three-part patterns map to morning / afternoon / evening; four-part patterns add night.
+- **Today screen** — today's doses grouped by part of day, tick each dose taken, with an adherence ring for today and an overall percentage so far (future doses never count against you).
+- **Configurable dose times** — defaults are 8:00 AM, 2:00 PM, 8:00 PM and 10:00 PM; change them to match your routine.
+- **English / Urdu toggle** — main UI strings in both languages, Urdu in full RTL. Medicine names always stay exactly as you typed them.
+- **Offline and private** — medicines, the taken-dose log, dose times and language are stored only on your device with SharedPreferences. No account, no cloud, no tracking.
+
+## How a line becomes a timetable
+
+| You type | DawaiAI understands |
+|---|---|
+| `Tab Paracetamol 500mg 1-0-1 for 5 days` | Morning + evening, 5 days, 10 doses |
+| `Cap Amoxicillin 250 mg 1-1-1 x 7 days after food` | Morning + afternoon + evening, after food, 7 days |
+| `Syp Cough Relief 2 tsp BD for 5 days` | 2 tsp, morning + evening, 5 days |
+| `Tab Cetirizine 10mg 0-0-1 for 10 days` | Evening only, 10 days |
+| `Tab Something take as directed` | Not recognised — kept verbatim with a warning, no timetable |
+
+(Examples above illustrate the shorthand only; they are not medical guidance.)
+
+## Run it
+
+```bash
+flutter pub get
+flutter run            # Android or a connected device
+flutter run -d chrome  # Web
+```
+
+Verify:
+
+```bash
+flutter analyze
+flutter test
+flutter build web
+```
+
+## Project structure
+
+```
+lib/
+  main.dart                          UI: Today, Medicines, Add
+  models/medicine.dart               Medicine, DoseSlot, FoodTiming
+  services/prescription_parser.dart  Rule-based line parser (pure Dart)
+  services/schedule_generator.dart   Dated doses, totals, adherence
+  services/medicine_repository.dart  SharedPreferences persistence
+  l10n/strings.dart                  English / Urdu strings
+test/
+  prescription_parser_test.dart
+  schedule_generator_test.dart
+  medicine_repository_test.dart
+  widget_test.dart
+```
+
+## Roadmap (not in v0.1.0)
+
+- Prescription photo OCR, so lines do not have to be typed — only once it can be done without silently misreading a dose.
+- Dose reminder notifications.
+- Family profiles, so one phone can track a parent's and a child's medicines separately.
+- Exportable course summary to show at a follow-up visit.
+
+## Version
+
+v0.1.0 — first release: parser, timetable, today tracking with adherence, English/Urdu, offline storage, custom launcher icon.
+
+Built with Flutter by Malik Ali Raza.
