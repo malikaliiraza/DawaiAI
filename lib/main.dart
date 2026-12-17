@@ -1,0 +1,891 @@
+/// DawaiAI v0.1.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// organiser.
+///
+/// Honest scope: there is no OCR, no AI model, and no medical advice in
+/// this app. The user types prescription lines exactly as the doctor
+/// wrote them; a rule-based parser turns recognised schedule shorthand
+/// (1-0-1, BD, TDS, ...) into a daily timetable, and anything it cannot
+/// recognise is kept verbatim with a warning.
+library;
+
+import 'package:flutter/material.dart';
+
+import 'l10n/strings.dart';
+import 'models/medicine.dart';
+import 'services/medicine_repository.dart';
+import 'services/prescription_parser.dart';
+import 'services/schedule_generator.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  final repository = await MedicineRepository.load();
+  runApp(DawaiApp(repository: repository));
+}
+
+const _teal = Color(0xFF0B6E63);
+const _deepTeal = Color(0xFF07473F);
+const _cream = Color(0xFFFFFBF2);
+const _amber = Color(0xFFE8A33D);
+
+class DawaiApp extends StatefulWidget {
+  const DawaiApp({super.key, required this.repository});
+  final MedicineRepository repository;
+  @override
+  State<DawaiApp> createState() => _DawaiAppState();
+}
+
+class _DawaiAppState extends State<DawaiApp> {
+  late String _language = widget.repository.loadLanguage();
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings(_language);
+    return MaterialApp(
+      title: 'DawaiAI',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        useMaterial3: true,
+        colorScheme: ColorScheme.fromSeed(seedColor: _teal, surface: _cream),
+        scaffoldBackgroundColor: _cream,
+        appBarTheme: const AppBarTheme(
+          backgroundColor: _deepTeal,
+          foregroundColor: Colors.white,
+        ),
+        cardTheme: CardThemeData(
+          color: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: const BorderSide(color: Color(0xFFE3DCCB)),
+          ),
+        ),
+      ),
+      builder: (context, child) => Directionality(
+        textDirection: strings.isUrdu ? TextDirection.rtl : TextDirection.ltr,
+        child: child!,
+      ),
+      home: HomeScreen(
+        repository: widget.repository,
+        strings: strings,
+        onToggleLanguage: () async {
+          final next = _language == 'ur' ? 'en' : 'ur';
+          await widget.repository.saveLanguage(next);
+          if (mounted) setState(() => _language = next);
+        },
+      ),
+    );
+  }
+}
+
+class HomeScreen extends StatefulWidget {
+  const HomeScreen({
+    super.key,
+    required this.repository,
+    required this.strings,
+    required this.onToggleLanguage,
+  });
+  final MedicineRepository repository;
+  final AppStrings strings;
+  final VoidCallback onToggleLanguage;
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  static const _parser = PrescriptionParser();
+  static const _schedule = ScheduleGenerator();
+
+  late List<Medicine> _medicines = widget.repository.loadMedicines();
+  late final Set<String> _taken = widget.repository.loadTaken();
+  late DoseTimeConfig _doseTimes = widget.repository.loadDoseTimes();
+  int _tab = 0;
+
+  AppStrings get s => widget.strings;
+  DateTime get _today => dateOnly(DateTime.now());
+
+  Future<void> _persistMedicines() =>
+      widget.repository.saveMedicines(_medicines);
+
+  Future<void> _toggleTaken(DoseInstance dose, bool taken) async {
+    setState(() {
+      if (taken) {
+        _taken.add(dose.takenKey);
+      } else {
+        _taken.remove(dose.takenKey);
+      }
+    });
+    await widget.repository.saveTaken(_taken);
+  }
+
+  Future<void> _deleteMedicine(Medicine medicine) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(medicine.displayName),
+        content: Text(s.deleteConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _medicines.removeWhere((m) => m.id == medicine.id);
+      _taken.removeWhere((key) => key.startsWith('${medicine.id}|'));
+    });
+    await _persistMedicines();
+    await widget.repository.saveTaken(_taken);
+  }
+
+  Future<void> _editDoseTimes() async {
+    var config = _doseTimes;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(s.doseTimes, style: Theme.of(context).textTheme.titleLarge),
+              const SizedBox(height: 4),
+              Text(s.doseTimesHint),
+              const SizedBox(height: 12),
+              for (final slot in DoseSlot.values)
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(_slotIcon(slot), color: _teal),
+                  title: Text(s.isUrdu ? slot.urduLabel : slot.label),
+                  trailing: TextButton(
+                    onPressed: () async {
+                      final minutes = config.minutesFor(slot);
+                      final picked = await showTimePicker(
+                        context: context,
+                        initialTime: TimeOfDay(
+                          hour: minutes ~/ 60,
+                          minute: minutes % 60,
+                        ),
+                      );
+                      if (picked == null) return;
+                      config = config.copyWithSlot(
+                        slot,
+                        picked.hour * 60 + picked.minute,
+                      );
+                      setSheetState(() {});
+                      await widget.repository.saveDoseTimes(config);
+                      if (mounted) setState(() => _doseTimes = config);
+                    },
+                    child: Text(config.labelFor(slot)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'DawaiAI',
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 20),
+            ),
+            Text(
+              s.tagline,
+              style: const TextStyle(fontSize: 11, color: Colors.white70),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: widget.onToggleLanguage,
+            child: Text(
+              s.isUrdu ? 'English' : 'اردو',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          IconButton(
+            tooltip: s.doseTimes,
+            onPressed: _editDoseTimes,
+            icon: const Icon(Icons.schedule),
+          ),
+        ],
+      ),
+      body: IndexedStack(
+        index: _tab,
+        children: [
+          _todayTab(),
+          _medicinesTab(),
+          _AddTab(
+            strings: s,
+            parser: _parser,
+            onSave: (added) async {
+              final messenger = ScaffoldMessenger.of(context);
+              setState(() => _medicines = [..._medicines, ...added]);
+              await _persistMedicines();
+              if (!mounted) return;
+              setState(() => _tab = 0);
+              messenger.showSnackBar(SnackBar(content: Text(s.saved)));
+            },
+          ),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _tab,
+        onDestinationSelected: (i) => setState(() => _tab = i),
+        destinations: [
+          NavigationDestination(
+            icon: const Icon(Icons.today_outlined),
+            selectedIcon: const Icon(Icons.today),
+            label: s.today,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.medication_outlined),
+            selectedIcon: const Icon(Icons.medication),
+            label: s.medicines,
+          ),
+          NavigationDestination(
+            icon: const Icon(Icons.add_circle_outline),
+            selectedIcon: const Icon(Icons.add_circle),
+            label: s.add,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _disclaimerCard() => Card(
+    color: const Color(0xFFFFF3DC),
+    child: Padding(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.health_and_safety_outlined, color: _amber),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              s.disclaimer,
+              style: const TextStyle(fontSize: 13, height: 1.45),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  Widget _todayTab() {
+    final doses = <DoseInstance>[
+      for (final medicine in _medicines)
+        ..._schedule.dosesForDay(medicine, _today),
+    ]..sort((a, b) => a.slot.index.compareTo(b.slot.index));
+    final takenToday = doses.where((d) => _taken.contains(d.takenKey)).length;
+    final todayAdherence = _schedule.adherence(
+      scheduled: doses.length,
+      taken: takenToday,
+    );
+    final scheduledSoFar = _schedule.scheduledUpTo(_medicines, _today);
+    final takenSoFar = _taken.where((key) {
+      final parts = key.split('|');
+      if (parts.length != 3) return false;
+      final date = DateTime.tryParse(parts[1]);
+      return date != null && !dateOnly(date).isAfter(_today);
+    }).length;
+    final overallAdherence = _schedule.adherence(
+      scheduled: scheduledSoFar,
+      taken: takenSoFar,
+    );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        _disclaimerCard(),
+        const SizedBox(height: 16),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                _adherenceRing(todayAdherence),
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '${s.adherenceToday}: $takenToday / ${doses.length}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        overallAdherence == null
+                            ? '${s.adherenceOverall}: —'
+                            : '${s.adherenceOverall}: '
+                                  '${(overallAdherence * 100).round()}% '
+                                  '($takenSoFar / $scheduledSoFar)',
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _formatDate(_today),
+                        style: const TextStyle(color: Colors.black54),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Text(
+          s.todaysDoses,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        if (doses.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(s.noDosesToday, style: const TextStyle(height: 1.5)),
+            ),
+          ),
+        for (final slot in DoseSlot.values)
+          if (doses.any((d) => d.slot == slot)) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 14, bottom: 6),
+              child: Row(
+                children: [
+                  Icon(_slotIcon(slot), color: _teal, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                    '${s.isUrdu ? slot.urduLabel : slot.label} · '
+                    '${_doseTimes.labelFor(slot)}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      color: _deepTeal,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            for (final dose in doses.where((d) => d.slot == slot))
+              Card(
+                child: CheckboxListTile(
+                  value: _taken.contains(dose.takenKey),
+                  onChanged: (value) => _toggleTaken(dose, value ?? false),
+                  title: Text(
+                    dose.medicine.displayName,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    [
+                      dose.quantityLabel,
+                      if (dose.medicine.foodTiming.label.isNotEmpty)
+                        s.isUrdu
+                            ? dose.medicine.foodTiming.urduLabel
+                            : dose.medicine.foodTiming.label,
+                    ].join(' · '),
+                  ),
+                  secondary: Text(
+                    s.taken,
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                ),
+              ),
+          ],
+      ],
+    );
+  }
+
+  Widget _adherenceRing(double? fraction) {
+    final percent = fraction == null ? '—' : '${(fraction * 100).round()}%';
+    return SizedBox(
+      width: 76,
+      height: 76,
+      child: Stack(
+        alignment: Alignment.center,
+        children: [
+          SizedBox(
+            width: 76,
+            height: 76,
+            child: CircularProgressIndicator(
+              value: fraction ?? 0,
+              strokeWidth: 8,
+              backgroundColor: const Color(0xFFE3DCCB),
+              color: _teal,
+            ),
+          ),
+          Text(
+            percent,
+            style: const TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 16,
+              color: _deepTeal,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _medicinesTab() {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        _disclaimerCard(),
+        const SizedBox(height: 16),
+        if (_medicines.isEmpty)
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(s.noMedicines),
+            ),
+          ),
+        for (final medicine in _medicines)
+          Card(
+            margin: const EdgeInsets.only(bottom: 12),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Icon(Icons.medication, color: _teal),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          medicine.displayName,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 16,
+                          ),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: s.delete,
+                        onPressed: () => _deleteMedicine(medicine),
+                        icon: const Icon(Icons.delete_outline),
+                      ),
+                    ],
+                  ),
+                  if (medicine.originalLine.isNotEmpty)
+                    Text(
+                      '"${medicine.originalLine}"',
+                      style: const TextStyle(
+                        color: Colors.black54,
+                        fontStyle: FontStyle.italic,
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  if (!medicine.parsed)
+                    _warningBox(s.notRecognised)
+                  else ...[
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        _chip(Icons.schedule, medicine.frequencyLabel),
+                        for (final slot in medicine.slots)
+                          _chip(
+                            _slotIcon(slot),
+                            '${s.isUrdu ? slot.urduLabel : slot.label} '
+                            '${_doseTimes.labelFor(slot)}',
+                          ),
+                        if (medicine.foodTiming.label.isNotEmpty)
+                          _chip(
+                            Icons.restaurant_outlined,
+                            s.isUrdu
+                                ? medicine.foodTiming.urduLabel
+                                : medicine.foodTiming.label,
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      [
+                        '${s.startsOn}: ${_formatDate(medicine.startDate)}',
+                        if (_schedule.endDate(medicine) != null)
+                          '${s.endsOn}: '
+                              '${_formatDate(_schedule.endDate(medicine)!)}'
+                        else
+                          s.noEndDate,
+                        if (_schedule.totalDoses(medicine) != null)
+                          '${s.totalDoses}: ${_schedule.totalDoses(medicine)}',
+                        if (_schedule.remainingDoses(medicine, _today) != null)
+                          '${s.remaining}: '
+                              '${_schedule.remainingDoses(medicine, _today)}',
+                      ].join('\n'),
+                      style: const TextStyle(height: 1.5),
+                    ),
+                  ],
+                  for (final warning in medicine.warnings)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: _warningBox(warning),
+                    ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _chip(IconData icon, String label) => Chip(
+    avatar: Icon(icon, size: 16, color: _deepTeal),
+    label: Text(label),
+    backgroundColor: const Color(0xFFE6F2EF),
+    side: BorderSide.none,
+  );
+
+  Widget _warningBox(String text) => Container(
+    padding: const EdgeInsets.all(10),
+    decoration: BoxDecoration(
+      color: const Color(0xFFFFF3DC),
+      borderRadius: BorderRadius.circular(10),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.warning_amber_outlined, color: _amber, size: 18),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
+      ],
+    ),
+  );
+}
+
+IconData _slotIcon(DoseSlot slot) => switch (slot) {
+  DoseSlot.morning => Icons.wb_sunny_outlined,
+  DoseSlot.afternoon => Icons.light_mode_outlined,
+  DoseSlot.evening => Icons.wb_twilight_outlined,
+  DoseSlot.night => Icons.nightlight_outlined,
+};
+
+String _formatDate(DateTime date) {
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${date.day} ${months[date.month - 1]} ${date.year}';
+}
+
+class _AddTab extends StatefulWidget {
+  const _AddTab({
+    required this.strings,
+    required this.parser,
+    required this.onSave,
+  });
+  final AppStrings strings;
+  final PrescriptionParser parser;
+  final Future<void> Function(List<Medicine> added) onSave;
+  @override
+  State<_AddTab> createState() => _AddTabState();
+}
+
+class _AddTabState extends State<_AddTab> {
+  final _pasteController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _strengthController = TextEditingController();
+  final _durationController = TextEditingController(text: '7');
+
+  DateTime _startDate = dateOnly(DateTime.now());
+  List<Medicine>? _preview;
+  String _manualSchedule = '1-0-1';
+  FoodTiming _manualFood = FoodTiming.unspecified;
+
+  AppStrings get s => widget.strings;
+
+  @override
+  void dispose() {
+    _pasteController.dispose();
+    _nameController.dispose();
+    _strengthController.dispose();
+    _durationController.dispose();
+    super.dispose();
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context)
+        .showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _pickStartDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _startDate,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null) {
+      setState(() {
+        _startDate = dateOnly(picked);
+        _preview = null;
+      });
+    }
+  }
+
+  void _checkLines() {
+    if (_pasteController.text.trim().isEmpty) {
+      _showMessage(s.pasteFirst);
+      return;
+    }
+    setState(() {
+      _preview = widget.parser.parseBlock(
+        _pasteController.text,
+        startDate: _startDate,
+      );
+    });
+  }
+
+  Future<void> _savePreview() async {
+    final preview = _preview;
+    if (preview == null) {
+      _showMessage(s.checkFirst);
+      return;
+    }
+    await widget.onSave(preview);
+    _pasteController.clear();
+    if (mounted) setState(() => _preview = null);
+  }
+
+  Future<void> _saveManual() async {
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      _showMessage(s.enterNameFirst);
+      return;
+    }
+    final days = int.tryParse(_durationController.text.trim());
+    final strength = _strengthController.text.trim();
+    final line = [
+      name,
+      if (strength.isNotEmpty) strength,
+      _manualSchedule,
+      if (days != null && days > 0) 'for $days days',
+      if (_manualFood == FoodTiming.beforeFood) 'before food',
+      if (_manualFood == FoodTiming.afterFood) 'after food',
+      if (_manualFood == FoodTiming.withFood) 'with food',
+    ].join(' ');
+    final medicine = widget.parser.parseLine(line, startDate: _startDate);
+    await widget.onSave([medicine]);
+    _nameController.clear();
+    _strengthController.clear();
+  }
+
+  InputDecoration _fieldDecoration(String label) => InputDecoration(
+    labelText: label,
+    filled: true,
+    fillColor: Colors.white,
+    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
+      children: [
+        Text(
+          s.pasteTitle,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        TextField(
+          controller: _pasteController,
+          minLines: 4,
+          maxLines: 8,
+          onChanged: (_) => setState(() => _preview = null),
+          decoration: InputDecoration(
+            hintText: s.pasteHint,
+            filled: true,
+            fillColor: Colors.white,
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
+          ),
+        ),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _pickStartDate,
+          icon: const Icon(Icons.calendar_month_outlined),
+          label: Text('${s.startDate}: ${_formatDate(_startDate)}'),
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: _checkLines,
+                child: Text(s.preview),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: _savePreview,
+                style: FilledButton.styleFrom(backgroundColor: _teal),
+                child: Text(s.saveAll),
+              ),
+            ),
+          ],
+        ),
+        if (_preview != null) ...[
+          const SizedBox(height: 16),
+          Text(
+            s.previewTitle,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16),
+          ),
+          const SizedBox(height: 8),
+          for (final medicine in _preview!)
+            Card(
+              child: ListTile(
+                leading: Icon(
+                  medicine.parsed
+                      ? Icons.check_circle_outline
+                      : Icons.warning_amber_outlined,
+                  color: medicine.parsed ? _teal : _amber,
+                ),
+                title: Text(medicine.displayName),
+                subtitle: Text(
+                  medicine.parsed
+                      ? [
+                          medicine.frequencyLabel,
+                          if (medicine.durationDays != null)
+                            '${medicine.durationDays} days',
+                          if (medicine.foodTiming.label.isNotEmpty)
+                            medicine.foodTiming.label,
+                          ...medicine.warnings,
+                        ].join(' · ')
+                      : s.notRecognised,
+                ),
+              ),
+            ),
+        ],
+        const SizedBox(height: 28),
+        const Divider(),
+        const SizedBox(height: 16),
+        Text(
+          s.manualTitle,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _nameController,
+          decoration: _fieldDecoration(s.medicineName),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          controller: _strengthController,
+          decoration: _fieldDecoration(s.strength),
+        ),
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          initialValue: _manualSchedule,
+          decoration: _fieldDecoration(s.schedule),
+          items: const [
+            DropdownMenuItem(value: 'OD', child: Text('OD — once daily')),
+            DropdownMenuItem(
+              value: '1-0-1',
+              child: Text('1-0-1 — morning & evening'),
+            ),
+            DropdownMenuItem(value: 'BD', child: Text('BD — twice daily')),
+            DropdownMenuItem(
+              value: '1-1-1',
+              child: Text('1-1-1 — three times daily'),
+            ),
+            DropdownMenuItem(
+              value: 'TDS',
+              child: Text('TDS — three times daily'),
+            ),
+            DropdownMenuItem(
+              value: 'QDS',
+              child: Text('QDS — four times daily'),
+            ),
+            DropdownMenuItem(
+              value: '0-0-1',
+              child: Text('0-0-1 — evening only'),
+            ),
+            DropdownMenuItem(value: 'HS', child: Text('HS — at bedtime')),
+          ],
+          onChanged: (value) {
+            if (value != null) setState(() => _manualSchedule = value);
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _durationController,
+                keyboardType: TextInputType.number,
+                decoration: _fieldDecoration(s.durationDays),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: DropdownButtonFormField<FoodTiming>(
+                initialValue: _manualFood,
+                decoration: _fieldDecoration(s.foodTiming),
+                items: [
+                  const DropdownMenuItem(
+                    value: FoodTiming.unspecified,
+                    child: Text('—'),
+                  ),
+                  for (final timing in [
+                    FoodTiming.beforeFood,
+                    FoodTiming.afterFood,
+                    FoodTiming.withFood,
+                  ])
+                    DropdownMenuItem(
+                      value: timing,
+                      child: Text(s.isUrdu ? timing.urduLabel : timing.label),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _manualFood = value);
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _saveManual,
+          style: FilledButton.styleFrom(backgroundColor: _teal),
+          icon: const Icon(Icons.add),
+          label: Text(s.addMedicine),
+        ),
+      ],
+    );
+  }
+}
