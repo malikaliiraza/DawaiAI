@@ -1,0 +1,94 @@
+import 'package:dawai_ai/main.dart';
+import 'package:dawai_ai/services/medicine_repository.dart';
+import 'package:dawai_ai/services/prescription_parser.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  testWidgets('shows disclaimer, today tab and empty state', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('DawaiAI'), findsOneWidget);
+    expect(
+      find.textContaining('only organises what you typed'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('No doses scheduled'), findsOneWidget);
+    expect(find.text('Today'), findsWidgets);
+    expect(find.text('Medicines'), findsOneWidget);
+    expect(find.text('Add'), findsOneWidget);
+  });
+
+  testWidgets("today's doses appear and can be ticked taken", (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final medicine = parser.parseLine(
+      'Tab Paracetamol 500mg 1-0-1 for 5 days after food',
+      startDate: DateTime.now(),
+      id: 'para',
+    );
+    await repository.saveMedicines([medicine]);
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tab Paracetamol 500mg'), findsNWidgets(2));
+    expect(find.text('Taken today: 0 / 2'), findsOneWidget);
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('Taken today: 1 / 2'), findsOneWidget);
+    expect(repository.loadTaken(), hasLength(1));
+  });
+
+  testWidgets('Urdu toggle switches the UI to RTL Urdu', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('اردو'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('آج'), findsWidgets);
+    expect(find.textContaining('صرف وہی ترتیب دیتا ہے'), findsOneWidget);
+    final directions = tester
+        .widgetList<Directionality>(find.byType(Directionality))
+        .map((d) => d.textDirection);
+    expect(directions, contains(TextDirection.rtl));
+  });
+
+  testWidgets('paste import previews then saves a timetable', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(
+      find.byType(TextField).first,
+      'Tab Paracetamol 500mg 1-0-1 for 5 days',
+    );
+    await tester.tap(find.text('Check lines'));
+    await tester.pumpAndSettle();
+    expect(find.text('What DawaiAI understood'), findsOneWidget);
+    expect(find.textContaining('1-0-1'), findsWidgets);
+
+    await tester.tap(find.text('Save to my medicines'));
+    await tester.pumpAndSettle();
+    expect(repository.loadMedicines(), hasLength(1));
+    expect(find.text('Tab Paracetamol 500mg'), findsWidgets);
+  });
+}
