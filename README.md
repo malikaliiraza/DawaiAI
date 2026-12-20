@@ -16,7 +16,7 @@ DawaiAI is a **rule-based organiser**, not a medical product:
 
 This disclaimer is shown prominently inside the app, in English and Urdu.
 
-## What it does (v0.1.0)
+## What it does (v0.2.0)
 
 - **Prescription line parser** — recognises patterns (`1-0-1`, `1-1-1`, `0-0-1`, four-part `1-1-1-1`, half quantities), frequency codes (OD, BD, TDS, QDS, HS) and plain words ("twice daily", "at bedtime"), durations (`for 5 days`, `x 7 days`, `for 2 weeks`), food timing (before / after / with food), dosage forms (Tab, Cap, Syp, …), strengths (`500mg`, `250 mg`) and spoon doses (`2 tsp BD`). `SOS` / `PRN` lines are treated as as-needed and get no fixed timetable.
 - **Paste import with preview** — paste a whole prescription, one medicine per line, check what was understood (including warnings), then save.
@@ -25,6 +25,7 @@ This disclaimer is shown prominently inside the app, in English and Urdu.
 - **Today screen** — today's doses grouped by part of day, tick each dose taken, with an adherence ring for today and an overall percentage so far (future doses never count against you).
 - **Configurable dose times** — defaults are 8:00 AM, 2:00 PM, 8:00 PM and 10:00 PM; change them to match your routine.
 - **English / Urdu toggle** — main UI strings in both languages, Urdu in full RTL. Medicine names always stay exactly as you typed them.
+- **Course summary for the doctor (v0.2.0)** — from the Medicines tab, one tap builds a plain text summary of every medicine: the original prescription line, schedule with clock times, food timing, start and end dates, doses ticked so far with a percentage, and doses remaining. Copy it and show or send it at a follow up visit. Future or unknown ticks never inflate the count, a medicine with no written duration shows no end date, and an unrecognised line is kept exactly as written. Available in English and Urdu, following the app language.
 - **Offline and private** — medicines, the taken-dose log, dose times and language are stored only on your device with SharedPreferences. No account, no cloud, no tracking.
 
 ## How a line becomes a timetable
@@ -63,23 +64,26 @@ lib/
   models/medicine.dart               Medicine, DoseSlot, FoodTiming
   services/prescription_parser.dart  Rule-based line parser (pure Dart)
   services/schedule_generator.dart   Dated doses, totals, adherence
+  services/course_summary.dart       Plain text summary for follow up visits
   services/medicine_repository.dart  SharedPreferences persistence
   l10n/strings.dart                  English / Urdu strings
 test/
   prescription_parser_test.dart
   schedule_generator_test.dart
+  course_summary_test.dart
   medicine_repository_test.dart
   widget_test.dart
 ```
 
-## Roadmap (not in v0.1.0)
+## Roadmap (not in v0.2.0)
 
 - Prescription photo OCR, so lines do not have to be typed — only once it can be done without silently misreading a dose.
 - Dose reminder notifications.
 - Family profiles, so one phone can track a parent's and a child's medicines separately.
-- Exportable course summary to show at a follow-up visit.
 
 ## Version
+
+v0.2.0 — exportable course summary for doctor follow up visits: plain text, copyable, English/Urdu, with honest taken and remaining counts.
 
 v0.1.0 — first release: parser, timetable, today tracking with adherence, English/Urdu, offline storage, custom launcher icon.
 
