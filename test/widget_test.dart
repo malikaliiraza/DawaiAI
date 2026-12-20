@@ -91,4 +91,34 @@ void main() {
     expect(repository.loadMedicines(), hasLength(1));
     expect(find.text('Tab Paracetamol 500mg'), findsWidgets);
   });
+
+  testWidgets('course summary opens from the Medicines tab', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final medicine = parser.parseLine(
+      'Tab Paracetamol 500mg 1-0-1 for 5 days after food',
+      startDate: DateTime.now(),
+      id: 'para',
+    );
+    await repository.saveMedicines([medicine]);
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Medicines'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Course summary for doctor'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('DawaiAI course summary'), findsOneWidget);
+    expect(
+      find.textContaining('Doses taken so far: 0 / 2 (0%)'),
+      findsOneWidget,
+    );
+    expect(find.text('Copy summary'), findsOneWidget);
+  });
 }
