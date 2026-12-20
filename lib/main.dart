@@ -1,4 +1,4 @@
-/// DawaiAI v0.1.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// DawaiAI v0.2.0 — a Pakistan-first, Urdu-friendly, offline prescription
 /// organiser.
 ///
 /// Honest scope: there is no OCR, no AI model, and no medical advice in
@@ -9,9 +9,11 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'l10n/strings.dart';
 import 'models/medicine.dart';
+import 'services/course_summary.dart';
 import 'services/medicine_repository.dart';
 import 'services/prescription_parser.dart';
 import 'services/schedule_generator.dart';
@@ -187,6 +189,85 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Text(config.labelFor(slot)),
                   ),
                 ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showCourseSummary() async {
+    final summary = const CourseSummary().build(
+      medicines: _medicines,
+      taken: _taken,
+      doseTimes: _doseTimes,
+      today: _today,
+      urdu: s.isUrdu,
+    );
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                s.courseSummary,
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 4),
+              Text(s.courseSummaryHint),
+              const SizedBox(height: 12),
+              Flexible(
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFE3DCCB)),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      summary,
+                      style: const TextStyle(height: 1.5, fontSize: 14),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.icon(
+                      onPressed: () async {
+                        final messenger = ScaffoldMessenger.of(context);
+                        await Clipboard.setData(
+                          ClipboardData(text: summary),
+                        );
+                        if (!context.mounted) return;
+                        Navigator.pop(context);
+                        messenger.showSnackBar(
+                          SnackBar(content: Text(s.summaryCopied)),
+                        );
+                      },
+                      style: FilledButton.styleFrom(
+                        backgroundColor: _teal,
+                      ),
+                      icon: const Icon(Icons.copy_outlined),
+                      label: Text(s.copySummary),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  OutlinedButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: Text(s.close),
+                  ),
+                ],
+              ),
             ],
           ),
         ),
@@ -454,6 +535,13 @@ class _HomeScreenState extends State<HomeScreen> {
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
         _disclaimerCard(),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          onPressed: _showCourseSummary,
+          style: FilledButton.styleFrom(backgroundColor: _teal),
+          icon: const Icon(Icons.summarize_outlined),
+          label: Text(s.courseSummary),
+        ),
         const SizedBox(height: 16),
         if (_medicines.isEmpty)
           Card(
