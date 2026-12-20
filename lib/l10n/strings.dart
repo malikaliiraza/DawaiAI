@@ -108,6 +108,23 @@ class AppStrings {
     'Type or paste at least one prescription line first.',
     'پہلے کم از کم ایک سطر لکھیں یا چسپاں کریں۔',
   );
+  String get courseSummary => _pick(
+    'Course summary for doctor',
+    'ڈاکٹر کے لیے کورس خلاصہ',
+  );
+  String get courseSummaryHint => _pick(
+    'A plain text summary of every medicine, its dates and the doses '
+        'ticked so far. Copy it and show or send it at your follow up '
+        'visit.',
+    'ہر دوا، اس کی تاریخوں اور اب تک نشان لگائی گئی خوراکوں کا سادہ '
+        'خلاصہ۔ اسے کاپی کر کے اگلی ملاقات پر دکھائیں یا بھیجیں۔',
+  );
+  String get copySummary => _pick('Copy summary', 'خلاصہ کاپی کریں');
+  String get summaryCopied => _pick(
+    'Summary copied. Paste it wherever you need it.',
+    'خلاصہ کاپی ہو گیا۔ جہاں چاہیں چسپاں کریں۔',
+  );
+  String get close => _pick('Close', 'بند کریں');
   String get checkFirst => _pick(
     'Check the lines first so you can see what was understood.',
     'پہلے سطریں جانچیں تاکہ دیکھ سکیں کہ کیا سمجھ آیا۔',
