@@ -24,6 +24,7 @@ class CourseSummary {
     required DoseTimeConfig doseTimes,
     required DateTime today,
     bool urdu = false,
+    String profileName = '',
   }) {
     final day = dateOnly(today);
     final lines = <String>[
@@ -31,6 +32,8 @@ class CourseSummary {
       urdu
           ? 'تیار کیا گیا: ${_formatDate(day)}'
           : 'Prepared on: ${_formatDate(day)}',
+      if (profileName.isNotEmpty)
+        urdu ? 'پروفائل: $profileName' : 'Profile: $profileName',
       '',
     ];
 
@@ -187,8 +190,7 @@ class CourseSummary {
     return count;
   }
 
-  String _quantity(num quantity) =>
-      quantity == quantity.roundToDouble()
+  String _quantity(num quantity) => quantity == quantity.roundToDouble()
       ? quantity.toInt().toString()
       : quantity.toString();
 
