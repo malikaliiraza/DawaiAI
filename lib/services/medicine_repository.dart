@@ -8,6 +8,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/medicine.dart';
+import '../models/profile.dart';
 import 'schedule_generator.dart';
 
 class MedicineRepository {
@@ -19,6 +20,8 @@ class MedicineRepository {
   static const _takenKey = 'dawai_taken_v1';
   static const _timesKey = 'dawai_dose_times_v1';
   static const _languageKey = 'dawai_language_v1';
+  static const _profilesKey = 'dawai_profiles_v1';
+  static const _activeProfileKey = 'dawai_active_profile_v1';
 
   static Future<MedicineRepository> load() async {
     return MedicineRepository(await SharedPreferences.getInstance());
@@ -66,6 +69,41 @@ class MedicineRepository {
 
   Future<void> saveDoseTimes(DoseTimeConfig config) async {
     await _prefs.setString(_timesKey, jsonEncode(config.toJson()));
+  }
+
+  /// Family profiles, always including the default profile first so
+  /// medicines saved before profiles existed keep their home.
+  List<FamilyProfile> loadProfiles() {
+    const fallback = [FamilyProfile(id: defaultProfileId, name: '')];
+    final raw = _prefs.getString(_profilesKey);
+    if (raw == null || raw.isEmpty) return fallback;
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final profiles = decoded
+          .map((e) => FamilyProfile.fromJson(e as Map<String, dynamic>))
+          .where((p) => p.id.isNotEmpty)
+          .toList();
+      if (!profiles.any((p) => p.isDefault)) {
+        profiles.insert(0, fallback.first);
+      }
+      return profiles;
+    } catch (_) {
+      return fallback;
+    }
+  }
+
+  Future<void> saveProfiles(List<FamilyProfile> profiles) async {
+    await _prefs.setString(
+      _profilesKey,
+      jsonEncode(profiles.map((p) => p.toJson()).toList()),
+    );
+  }
+
+  String loadActiveProfileId() =>
+      _prefs.getString(_activeProfileKey) ?? defaultProfileId;
+
+  Future<void> saveActiveProfileId(String profileId) async {
+    await _prefs.setString(_activeProfileKey, profileId);
   }
 
   /// `'en'` or `'ur'`.
