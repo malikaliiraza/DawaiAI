@@ -1,4 +1,5 @@
 import 'package:dawai_ai/main.dart';
+import 'package:dawai_ai/models/profile.dart';
 import 'package:dawai_ai/services/medicine_repository.dart';
 import 'package:dawai_ai/services/prescription_parser.dart';
 import 'package:flutter/material.dart';
@@ -120,5 +121,69 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('Copy summary'), findsOneWidget);
+  });
+
+  testWidgets('family profiles keep medicines separate', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final mine = parser.parseLine(
+      'Tab Paracetamol 500mg 1-0-1 for 5 days',
+      startDate: DateTime.now(),
+      id: 'para',
+    );
+    final ammis = parser
+        .parseLine(
+          'Tab Cetirizine 10mg 0-0-1 for 10 days',
+          startDate: DateTime.now(),
+          id: 'cet',
+        )
+        .copyWith(profileId: 'ammi');
+    await repository.saveProfiles(const [
+      FamilyProfile(id: defaultProfileId, name: ''),
+      FamilyProfile(id: 'ammi', name: 'Ammi'),
+    ]);
+    await repository.saveMedicines([mine, ammis]);
+    tester.view.physicalSize = const Size(900, 1800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Me'), findsOneWidget);
+    expect(find.text('Tab Paracetamol 500mg'), findsWidgets);
+    expect(find.text('Tab Cetirizine 10mg'), findsNothing);
+    expect(find.text('Taken today: 0 / 2'), findsOneWidget);
+
+    await tester.tap(find.text('Ammi'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Tab Cetirizine 10mg'), findsOneWidget);
+    expect(find.text('Tab Paracetamol 500mg'), findsNothing);
+    expect(find.text('Taken today: 0 / 1'), findsOneWidget);
+    expect(repository.loadActiveProfileId(), 'ammi');
+  });
+
+  testWidgets('adding a profile switches to it for new medicines', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Add profile'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Ali');
+    await tester.tap(find.text('Add profile').last);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ali'), findsOneWidget);
+    expect(repository.loadProfiles().map((p) => p.name), contains('Ali'));
+
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(find.text('Adding for Ali'), findsOneWidget);
   });
 }
