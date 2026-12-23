@@ -1,4 +1,4 @@
-/// DawaiAI v0.2.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// DawaiAI v0.3.0 — a Pakistan-first, Urdu-friendly, offline prescription
 /// organiser.
 ///
 /// Honest scope: there is no OCR, no AI model, and no medical advice in
@@ -13,6 +13,7 @@ import 'package:flutter/services.dart';
 
 import 'l10n/strings.dart';
 import 'models/medicine.dart';
+import 'models/profile.dart';
 import 'services/course_summary.dart';
 import 'services/medicine_repository.dart';
 import 'services/prescription_parser.dart';
@@ -98,6 +99,29 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _schedule = ScheduleGenerator();
 
   late List<Medicine> _medicines = widget.repository.loadMedicines();
+  late List<FamilyProfile> _profiles = widget.repository.loadProfiles();
+  late String _activeProfileId = _initialProfileId();
+
+  String _initialProfileId() {
+    final saved = widget.repository.loadActiveProfileId();
+    return _profiles.any((profile) => profile.id == saved)
+        ? saved
+        : defaultProfileId;
+  }
+
+  FamilyProfile get _activeProfile => _profiles.firstWhere(
+    (profile) => profile.id == _activeProfileId,
+    orElse: () => _profiles.first,
+  );
+
+  String _profileLabel(FamilyProfile profile) =>
+      profile.isDefault && profile.name.isEmpty ? s.myProfile : profile.name;
+
+  /// Only the active profile's medicines. Today, adherence, the
+  /// medicines list and the course summary all read this, so one
+  /// person's doses never mix with another's.
+  List<Medicine> get _profileMedicines =>
+      _medicines.where((m) => m.profileId == _activeProfileId).toList();
   late final Set<String> _taken = widget.repository.loadTaken();
   late DoseTimeConfig _doseTimes = widget.repository.loadDoseTimes();
   int _tab = 0;
@@ -142,6 +166,103 @@ class _HomeScreenState extends State<HomeScreen> {
       _medicines.removeWhere((m) => m.id == medicine.id);
       _taken.removeWhere((key) => key.startsWith('${medicine.id}|'));
     });
+    await _persistMedicines();
+    await widget.repository.saveTaken(_taken);
+  }
+
+  Future<void> _switchProfile(FamilyProfile profile) async {
+    setState(() => _activeProfileId = profile.id);
+    await widget.repository.saveActiveProfileId(profile.id);
+  }
+
+  Future<void> _addProfile() async {
+    final controller = TextEditingController();
+    final name = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.addProfile),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          textCapitalization: TextCapitalization.words,
+          decoration: InputDecoration(labelText: s.profileName),
+          onSubmitted: (value) => Navigator.pop(context, value),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text),
+            child: Text(s.addProfile),
+          ),
+        ],
+      ),
+    );
+    final trimmed = name?.trim() ?? '';
+    if (!mounted || trimmed.isEmpty) {
+      if (mounted && name != null) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(s.profileNameFirst)));
+      }
+      return;
+    }
+    final exists = _profiles.any(
+      (profile) =>
+          _profileLabel(profile).toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (exists) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(s.profileExists)));
+      return;
+    }
+    final profile = FamilyProfile(
+      id: 'profile-${DateTime.now().microsecondsSinceEpoch}',
+      name: trimmed,
+    );
+    setState(() {
+      _profiles = [..._profiles, profile];
+      _activeProfileId = profile.id;
+    });
+    await widget.repository.saveProfiles(_profiles);
+    await widget.repository.saveActiveProfileId(profile.id);
+  }
+
+  Future<void> _deleteProfile(FamilyProfile profile) async {
+    if (profile.isDefault) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.deleteProfile),
+        content: Text(s.deleteProfileConfirm(_profileLabel(profile))),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(s.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final removedIds = _medicines
+        .where((m) => m.profileId == profile.id)
+        .map((m) => m.id)
+        .toSet();
+    setState(() {
+      _profiles.removeWhere((p) => p.id == profile.id);
+      _medicines.removeWhere((m) => m.profileId == profile.id);
+      _taken.removeWhere((key) => removedIds.contains(key.split('|').first));
+      if (_activeProfileId == profile.id) {
+        _activeProfileId = defaultProfileId;
+      }
+    });
+    await widget.repository.saveProfiles(_profiles);
+    await widget.repository.saveActiveProfileId(_activeProfileId);
     await _persistMedicines();
     await widget.repository.saveTaken(_taken);
   }
@@ -198,11 +319,12 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _showCourseSummary() async {
     final summary = const CourseSummary().build(
-      medicines: _medicines,
+      medicines: _profileMedicines,
       taken: _taken,
       doseTimes: _doseTimes,
       today: _today,
       urdu: s.isUrdu,
+      profileName: _profileLabel(_activeProfile),
     );
     await showModalBottomSheet<void>(
       context: context,
@@ -245,18 +367,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: FilledButton.icon(
                       onPressed: () async {
                         final messenger = ScaffoldMessenger.of(context);
-                        await Clipboard.setData(
-                          ClipboardData(text: summary),
-                        );
+                        await Clipboard.setData(ClipboardData(text: summary));
                         if (!context.mounted) return;
                         Navigator.pop(context);
                         messenger.showSnackBar(
                           SnackBar(content: Text(s.summaryCopied)),
                         );
                       },
-                      style: FilledButton.styleFrom(
-                        backgroundColor: _teal,
-                      ),
+                      style: FilledButton.styleFrom(backgroundColor: _teal),
                       icon: const Icon(Icons.copy_outlined),
                       label: Text(s.copySummary),
                     ),
@@ -310,22 +428,34 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ],
       ),
-      body: IndexedStack(
-        index: _tab,
+      body: Column(
         children: [
-          _todayTab(),
-          _medicinesTab(),
-          _AddTab(
-            strings: s,
-            parser: _parser,
-            onSave: (added) async {
-              final messenger = ScaffoldMessenger.of(context);
-              setState(() => _medicines = [..._medicines, ...added]);
-              await _persistMedicines();
-              if (!mounted) return;
-              setState(() => _tab = 0);
-              messenger.showSnackBar(SnackBar(content: Text(s.saved)));
-            },
+          _profileBar(),
+          Expanded(
+            child: IndexedStack(
+              index: _tab,
+              children: [
+                _todayTab(),
+                _medicinesTab(),
+                _AddTab(
+                  strings: s,
+                  parser: _parser,
+                  profileName: _profileLabel(_activeProfile),
+                  onSave: (added) async {
+                    final messenger = ScaffoldMessenger.of(context);
+                    final scoped = [
+                      for (final medicine in added)
+                        medicine.copyWith(profileId: _activeProfileId),
+                    ];
+                    setState(() => _medicines = [..._medicines, ...scoped]);
+                    await _persistMedicines();
+                    if (!mounted) return;
+                    setState(() => _tab = 0);
+                    messenger.showSnackBar(SnackBar(content: Text(s.saved)));
+                  },
+                ),
+              ],
+            ),
           ),
         ],
       ),
@@ -353,6 +483,42 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Widget _profileBar() {
+    return Material(
+      color: const Color(0xFFE6F2EF),
+      child: SizedBox(
+        height: 56,
+        child: ListView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          children: [
+            const Icon(Icons.family_restroom_outlined, color: _deepTeal),
+            const SizedBox(width: 8),
+            for (final profile in _profiles) ...[
+              ChoiceChip(
+                label: Text(_profileLabel(profile)),
+                selected: profile.id == _activeProfileId,
+                onSelected: (_) => _switchProfile(profile),
+              ),
+              if (!profile.isDefault && profile.id == _activeProfileId)
+                IconButton(
+                  tooltip: s.deleteProfile,
+                  onPressed: () => _deleteProfile(profile),
+                  icon: const Icon(Icons.delete_outline, size: 20),
+                ),
+              const SizedBox(width: 8),
+            ],
+            ActionChip(
+              avatar: const Icon(Icons.person_add_alt_outlined, size: 18),
+              label: Text(s.addProfile),
+              onPressed: _addProfile,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _disclaimerCard() => Card(
     color: const Color(0xFFFFF3DC),
     child: Padding(
@@ -375,7 +541,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _todayTab() {
     final doses = <DoseInstance>[
-      for (final medicine in _medicines)
+      for (final medicine in _profileMedicines)
         ..._schedule.dosesForDay(medicine, _today),
     ]..sort((a, b) => a.slot.index.compareTo(b.slot.index));
     final takenToday = doses.where((d) => _taken.contains(d.takenKey)).length;
@@ -383,10 +549,11 @@ class _HomeScreenState extends State<HomeScreen> {
       scheduled: doses.length,
       taken: takenToday,
     );
-    final scheduledSoFar = _schedule.scheduledUpTo(_medicines, _today);
+    final scheduledSoFar = _schedule.scheduledUpTo(_profileMedicines, _today);
+    final profileIds = _profileMedicines.map((m) => m.id).toSet();
     final takenSoFar = _taken.where((key) {
       final parts = key.split('|');
-      if (parts.length != 3) return false;
+      if (parts.length != 3 || !profileIds.contains(parts[0])) return false;
       final date = DateTime.tryParse(parts[1]);
       return date != null && !dateOnly(date).isAfter(_today);
     }).length;
@@ -543,14 +710,14 @@ class _HomeScreenState extends State<HomeScreen> {
           label: Text(s.courseSummary),
         ),
         const SizedBox(height: 16),
-        if (_medicines.isEmpty)
+        if (_profileMedicines.isEmpty)
           Card(
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Text(s.noMedicines),
             ),
           ),
-        for (final medicine in _medicines)
+        for (final medicine in _profileMedicines)
           Card(
             margin: const EdgeInsets.only(bottom: 12),
             child: Padding(
@@ -696,8 +863,10 @@ class _AddTab extends StatefulWidget {
     required this.strings,
     required this.parser,
     required this.onSave,
+    required this.profileName,
   });
   final AppStrings strings;
+  final String profileName;
   final PrescriptionParser parser;
   final Future<void> Function(List<Medicine> added) onSave;
   @override
@@ -805,6 +974,11 @@ class _AddTabState extends State<_AddTab> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
       children: [
+        Chip(
+          avatar: const Icon(Icons.person_outline, size: 18),
+          label: Text(s.addingFor(widget.profileName)),
+        ),
+        const SizedBox(height: 12),
         Text(
           s.pasteTitle,
           style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
