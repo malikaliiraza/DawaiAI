@@ -108,10 +108,8 @@ class AppStrings {
     'Type or paste at least one prescription line first.',
     'پہلے کم از کم ایک سطر لکھیں یا چسپاں کریں۔',
   );
-  String get courseSummary => _pick(
-    'Course summary for doctor',
-    'ڈاکٹر کے لیے کورس خلاصہ',
-  );
+  String get courseSummary =>
+      _pick('Course summary for doctor', 'ڈاکٹر کے لیے کورس خلاصہ');
   String get courseSummaryHint => _pick(
     'A plain text summary of every medicine, its dates and the doses '
         'ticked so far. Copy it and show or send it at your follow up '
@@ -125,6 +123,28 @@ class AppStrings {
     'خلاصہ کاپی ہو گیا۔ جہاں چاہیں چسپاں کریں۔',
   );
   String get close => _pick('Close', 'بند کریں');
+  String get myProfile => _pick('Me', 'میں');
+  String get profiles => _pick('Family profiles', 'خاندان کے پروفائل');
+  String get addProfile => _pick('Add profile', 'پروفائل شامل کریں');
+  String get profileName =>
+      _pick('Name, for example Ammi or Ali', 'نام، مثلاً امی یا علی');
+  String get profileNameFirst => _pick(
+    'Write a name for this profile first.',
+    'پہلے اس پروفائل کا نام لکھیں۔',
+  );
+  String get profileExists => _pick(
+    'A profile with this name already exists.',
+    'اس نام کا پروفائل پہلے سے موجود ہے۔',
+  );
+  String get deleteProfile => _pick('Delete profile', 'پروفائل حذف کریں');
+  String deleteProfileConfirm(String name) => _pick(
+    'Delete the profile "$name" with all its medicines and ticks? '
+        'This cannot be undone.',
+    '"$name" پروفائل اس کی تمام دوائیوں اور نشانوں سمیت حذف کر دیں؟ '
+        'یہ واپس نہیں ہو سکے گا۔',
+  );
+  String addingFor(String name) =>
+      _pick('Adding for $name', '$name کے لیے شامل ہو رہی ہے');
   String get checkFirst => _pick(
     'Check the lines first so you can see what was understood.',
     'پہلے سطریں جانچیں تاکہ دیکھ سکیں کہ کیا سمجھ آیا۔',
