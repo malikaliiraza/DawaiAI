@@ -6,6 +6,8 @@
 /// [Medicine.parsed] set to false and a warning attached.
 library;
 
+import 'profile.dart';
+
 /// The four dose slots a day is divided into.
 ///
 /// A three-part pattern such as `1-0-1` maps to morning / afternoon /
@@ -52,6 +54,7 @@ class Medicine {
   Medicine({
     required this.id,
     required this.name,
+    this.profileId = defaultProfileId,
     this.form = '',
     this.strength = '',
     this.doseAmount = '',
@@ -67,6 +70,10 @@ class Medicine {
        warnings = warnings ?? const [];
 
   final String id;
+
+  /// Which family profile this medicine belongs to. Medicines saved
+  /// before profiles existed load into the default profile.
+  final String profileId;
 
   /// Medicine name as typed by the user (never corrected or guessed).
   final String name;
@@ -121,10 +128,11 @@ class Medicine {
     return parts.join(' ');
   }
 
-  Medicine copyWith({DateTime? startDate}) {
+  Medicine copyWith({DateTime? startDate, String? profileId}) {
     return Medicine(
       id: id,
       name: name,
+      profileId: profileId ?? this.profileId,
       form: form,
       strength: strength,
       doseAmount: doseAmount,
@@ -142,6 +150,7 @@ class Medicine {
   Map<String, dynamic> toJson() => {
     'id': id,
     'name': name,
+    'profileId': profileId,
     'form': form,
     'strength': strength,
     'doseAmount': doseAmount,
@@ -161,6 +170,7 @@ class Medicine {
     return Medicine(
       id: json['id'] as String,
       name: json['name'] as String? ?? '',
+      profileId: json['profileId'] as String? ?? defaultProfileId,
       form: json['form'] as String? ?? '',
       strength: json['strength'] as String? ?? '',
       doseAmount: json['doseAmount'] as String? ?? '',
