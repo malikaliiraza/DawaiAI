@@ -1,4 +1,4 @@
-/// DawaiAI v0.3.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// DawaiAI v0.4.0 — a Pakistan-first, Urdu-friendly, offline prescription
 /// organiser.
 ///
 /// Honest scope: there is no OCR, no AI model, and no medical advice in
@@ -15,6 +15,7 @@ import 'l10n/strings.dart';
 import 'models/medicine.dart';
 import 'models/profile.dart';
 import 'services/course_summary.dart';
+import 'services/dose_history.dart';
 import 'services/medicine_repository.dart';
 import 'services/prescription_parser.dart';
 import 'services/schedule_generator.dart';
@@ -97,6 +98,7 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   static const _parser = PrescriptionParser();
   static const _schedule = ScheduleGenerator();
+  static const _history = DoseHistory();
 
   late List<Medicine> _medicines = widget.repository.loadMedicines();
   late List<FamilyProfile> _profiles = widget.repository.loadProfiles();
@@ -662,7 +664,67 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
           ],
+        const SizedBox(height: 24),
+        Text(
+          s.lastSevenDays,
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        _historyCard(),
       ],
+    );
+  }
+
+  Widget _historyCard() {
+    final days = _history.lastDays(
+      medicines: _profileMedicines,
+      takenKeys: _taken,
+      today: _today,
+    );
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(s.historyHint, style: const TextStyle(height: 1.5)),
+            const SizedBox(height: 12),
+            for (var i = 0; i < days.length; i++) ...[
+              if (i > 0) const Divider(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _formatDate(days[i].date),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  Text(
+                    days[i].scheduled == 0
+                        ? s.noDosesThatDay
+                        : s.historyLine(
+                            days[i].taken,
+                            days[i].scheduled,
+                            days[i].notTicked,
+                          ),
+                    style: const TextStyle(color: Colors.black54),
+                  ),
+                ],
+              ),
+              if (days[i].scheduled > 0) ...[
+                const SizedBox(height: 6),
+                LinearProgressIndicator(
+                  value: days[i].fraction ?? 0,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                  backgroundColor: const Color(0xFFE3DCCB),
+                  color: _teal,
+                ),
+              ],
+            ],
+          ],
+        ),
+      ),
     );
   }
 
