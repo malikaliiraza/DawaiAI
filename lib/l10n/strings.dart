@@ -149,4 +149,17 @@ class AppStrings {
     'Check the lines first so you can see what was understood.',
     'پہلے سطریں جانچیں تاکہ دیکھ سکیں کہ کیا سمجھ آیا۔',
   );
+  String get lastSevenDays => _pick('Last 7 days', 'پچھلے 7 دن');
+  String get historyHint => _pick(
+    'This only shows the ticks you recorded. A dose with no tick '
+        'does not prove it was not taken.',
+    'یہ صرف آپ کے لگائے گئے نشان دکھاتا ہے۔ نشان نہ لگا ہونا یہ ثابت '
+        'نہیں کرتا کہ خوراک نہیں لی گئی۔',
+  );
+  String get noDosesThatDay =>
+      _pick('No doses scheduled that day.', 'اس دن کوئی خوراک مقرر نہیں تھی۔');
+  String historyLine(int taken, int scheduled, int notTicked) => _pick(
+    '$taken of $scheduled ticked, $notTicked not ticked',
+    '$scheduled میں سے $taken پر نشان لگا، $notTicked پر نشان نہیں لگا',
+  );
 }
