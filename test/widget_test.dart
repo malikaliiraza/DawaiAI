@@ -186,4 +186,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Adding for Ali'), findsOneWidget);
   });
+
+  testWidgets('last 7 days history shows ticked and not ticked counts', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final medicine = parser.parseLine(
+      'Tab Paracetamol 500mg 1-0-1 for 10 days',
+      startDate: DateTime.now().subtract(const Duration(days: 3)),
+      id: 'para',
+    );
+    await repository.saveMedicines([medicine]);
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Last 7 days'), findsOneWidget);
+    expect(
+      find.textContaining('does not prove it was not taken'),
+      findsOneWidget,
+    );
+    expect(find.text('0 of 2 ticked, 2 not ticked'), findsWidgets);
+    expect(find.text('No doses scheduled that day.'), findsWidgets);
+
+    await tester.tap(find.byType(Checkbox).first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 of 2 ticked, 1 not ticked'), findsOneWidget);
+  });
 }
