@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/medicine.dart';
 import '../models/profile.dart';
 import 'schedule_generator.dart';
+import 'stock_tracker.dart';
 
 class MedicineRepository {
   MedicineRepository(this._prefs);
@@ -22,6 +23,7 @@ class MedicineRepository {
   static const _languageKey = 'dawai_language_v1';
   static const _profilesKey = 'dawai_profiles_v1';
   static const _activeProfileKey = 'dawai_active_profile_v1';
+  static const _stockKey = 'dawai_stock_v1';
 
   static Future<MedicineRepository> load() async {
     return MedicineRepository(await SharedPreferences.getInstance());
@@ -104,6 +106,39 @@ class MedicineRepository {
 
   Future<void> saveActiveProfileId(String profileId) async {
     await _prefs.setString(_activeProfileKey, profileId);
+  }
+
+  /// Recorded stock by medicine id. Corrupt storage loads empty and
+  /// invalid entries are skipped, never repaired into a guessed level.
+  Map<String, StockRecord> loadStock() {
+    final raw = _prefs.getString(_stockKey);
+    if (raw == null || raw.isEmpty) return {};
+    try {
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final stock = <String, StockRecord>{};
+      for (final entry in decoded.entries) {
+        try {
+          final record = StockRecord.fromJson(
+            entry.value as Map<String, dynamic>,
+          );
+          stock[record.medicineId] = record;
+        } catch (_) {
+          // Skip this entry, keep the valid ones.
+        }
+      }
+      return stock;
+    } catch (_) {
+      return {};
+    }
+  }
+
+  Future<void> saveStock(Map<String, StockRecord> stock) async {
+    await _prefs.setString(
+      _stockKey,
+      jsonEncode({
+        for (final entry in stock.entries) entry.key: entry.value.toJson(),
+      }),
+    );
   }
 
   /// `'en'` or `'ur'`.
