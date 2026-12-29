@@ -218,4 +218,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 of 2 ticked, 1 not ticked'), findsOneWidget);
   });
+
+  testWidgets('recording stock shows days left, low warning and shortfall', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final medicine = parser.parseLine(
+      'Tab Paracetamol 500mg 1-0-1 for 5 days',
+      startDate: DateTime.now(),
+      id: 'para',
+    );
+    await repository.saveMedicines([medicine]);
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Medicines'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record stock'), findsOneWidget);
+
+    await tester.tap(find.text('Record stock'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      '6',
+    );
+    await tester.tap(find.text('Save stock'));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Recorded stock: 6'), findsOneWidget);
+    expect(
+      find.textContaining('About 3 full days left at this schedule'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('Low stock'), findsOneWidget);
+    expect(
+      find.textContaining('About 4 more needed to finish this course'),
+      findsOneWidget,
+    );
+    expect(find.text('Update stock'), findsOneWidget);
+    expect(repository.loadStock()['para']!.unitsOnHand, 6);
+  });
 }
