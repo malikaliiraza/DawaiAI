@@ -162,4 +162,54 @@ class AppStrings {
     '$taken of $scheduled ticked, $notTicked not ticked',
     '$scheduled میں سے $taken پر نشان لگا، $notTicked پر نشان نہیں لگا',
   );
+  String get stockTitle => _pick('Medicine stock', 'دوا کا ذخیرہ');
+  String get stockEmptyHint => _pick(
+    'Record how many you have to see about how many days they cover.',
+    'لکھیں کہ آپ کے پاس کتنی ہیں، تاکہ پتا چلے کہ تقریباً کتنے دن چلیں گی۔',
+  );
+  String get recordStock => _pick('Record stock', 'ذخیرہ لکھیں');
+  String get updateStock => _pick('Update stock', 'ذخیرہ تازہ کریں');
+  String get removeStock =>
+      _pick('Remove stock record', 'ذخیرہ کا ریکارڈ ہٹائیں');
+  String get stockUnitsLabel => _pick(
+    'How many do you have now? For example 20 or 10.5',
+    'اب آپ کے پاس کتنی ہیں؟ مثلاً 20 یا 10.5',
+  );
+  String get stockInvalid => _pick(
+    'Write a number like 20 or 10.5. It cannot be empty or below zero.',
+    '20 یا 10.5 جیسا عدد لکھیں۔ یہ خالی یا صفر سے کم نہیں ہو سکتا۔',
+  );
+  String get saveStock => _pick('Save stock', 'ذخیرہ محفوظ کریں');
+  String stockOnHand(String units) =>
+      _pick('Recorded stock: $units', 'لکھا ہوا ذخیرہ: $units');
+  String stockRecordedOn(String date) =>
+      _pick('Recorded on $date', '$date کو لکھا گیا');
+  String stockDaysLeft(int days, String date) => _pick(
+    'About $days full days left at this schedule. '
+        'Runs out around $date.',
+    'اس شیڈول کے حساب سے تقریباً $days پورے دن باقی ہیں۔ '
+        'تقریباً $date کو ختم ہو جائے گی۔',
+  );
+  String get stockUnknownDays => _pick(
+    'Days left cannot be worked out from this schedule.',
+    'اس شیڈول سے باقی دن نہیں نکالے جا سکتے۔',
+  );
+  String get stockLow => _pick(
+    'Low stock. Consider buying more soon.',
+    'ذخیرہ کم ہے۔ جلد مزید خریدنے پر غور کریں۔',
+  );
+  String get stockOut => _pick(
+    'Out of stock according to your record.',
+    'آپ کے ریکارڈ کے مطابق ذخیرہ ختم ہے۔',
+  );
+  String stockShortfall(String units) => _pick(
+    'About $units more needed to finish this course at this schedule.',
+    'اس شیڈول کے حساب سے کورس مکمل کرنے کے لیے تقریباً $units مزید چاہئیں۔',
+  );
+  String get stockHint => _pick(
+    'Based only on the number you recorded and the schedule you '
+        'entered. Update it when you buy more.',
+    'یہ صرف آپ کے لکھے ہوئے عدد اور شیڈول پر مبنی ہے۔ '
+        'مزید خریدیں تو اسے تازہ کریں۔',
+  );
 }
