@@ -1,4 +1,4 @@
-/// DawaiAI v0.4.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// DawaiAI v0.5.0 — a Pakistan-first, Urdu-friendly, offline prescription
 /// organiser.
 ///
 /// Honest scope: there is no OCR, no AI model, and no medical advice in
@@ -19,6 +19,7 @@ import 'services/dose_history.dart';
 import 'services/medicine_repository.dart';
 import 'services/prescription_parser.dart';
 import 'services/schedule_generator.dart';
+import 'services/stock_tracker.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _parser = PrescriptionParser();
   static const _schedule = ScheduleGenerator();
   static const _history = DoseHistory();
+  static const _stockTracker = StockTracker();
 
   late List<Medicine> _medicines = widget.repository.loadMedicines();
   late List<FamilyProfile> _profiles = widget.repository.loadProfiles();
@@ -125,6 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<Medicine> get _profileMedicines =>
       _medicines.where((m) => m.profileId == _activeProfileId).toList();
   late final Set<String> _taken = widget.repository.loadTaken();
+  late final Map<String, StockRecord> _stock = widget.repository.loadStock();
   late DoseTimeConfig _doseTimes = widget.repository.loadDoseTimes();
   int _tab = 0;
 
@@ -167,9 +170,11 @@ class _HomeScreenState extends State<HomeScreen> {
     setState(() {
       _medicines.removeWhere((m) => m.id == medicine.id);
       _taken.removeWhere((key) => key.startsWith('${medicine.id}|'));
+      _stock.remove(medicine.id);
     });
     await _persistMedicines();
     await widget.repository.saveTaken(_taken);
+    await widget.repository.saveStock(_stock);
   }
 
   Future<void> _switchProfile(FamilyProfile profile) async {
@@ -259,6 +264,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _profiles.removeWhere((p) => p.id == profile.id);
       _medicines.removeWhere((m) => m.profileId == profile.id);
       _taken.removeWhere((key) => removedIds.contains(key.split('|').first));
+      _stock.removeWhere((id, _) => removedIds.contains(id));
       if (_activeProfileId == profile.id) {
         _activeProfileId = defaultProfileId;
       }
@@ -267,6 +273,174 @@ class _HomeScreenState extends State<HomeScreen> {
     await widget.repository.saveActiveProfileId(_activeProfileId);
     await _persistMedicines();
     await widget.repository.saveTaken(_taken);
+    await widget.repository.saveStock(_stock);
+  }
+
+  Future<void> _recordStock(Medicine medicine) async {
+    final existing = _stock[medicine.id];
+    final controller = TextEditingController(
+      text: existing == null ? '' : formatUnits(existing.unitsOnHand),
+    );
+    String? error;
+    final units = await showDialog<num>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: Text(s.stockTitle),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(medicine.displayName),
+              const SizedBox(height: 12),
+              TextField(
+                controller: controller,
+                autofocus: true,
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: s.stockUnitsLabel,
+                  errorText: error,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(s.cancel),
+            ),
+            FilledButton(
+              onPressed: () {
+                final parsed = num.tryParse(controller.text.trim());
+                if (parsed == null || !parsed.isFinite || parsed < 0) {
+                  setDialogState(() => error = s.stockInvalid);
+                  return;
+                }
+                Navigator.pop(context, parsed);
+              },
+              child: Text(s.saveStock),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (units == null || !mounted) return;
+    setState(() {
+      _stock[medicine.id] = StockRecord(
+        medicineId: medicine.id,
+        unitsOnHand: units,
+        updatedOn: _today,
+      );
+    });
+    await widget.repository.saveStock(_stock);
+  }
+
+  Future<void> _clearStock(Medicine medicine) async {
+    setState(() => _stock.remove(medicine.id));
+    await widget.repository.saveStock(_stock);
+  }
+
+  Widget _stockSection(Medicine medicine) {
+    final record = _stock[medicine.id];
+    final status = _stockTracker.status(
+      medicine: medicine,
+      record: record,
+      today: _today,
+    );
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE6F2EF),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.inventory_2_outlined, color: _teal, size: 18),
+              const SizedBox(width: 8),
+              Text(
+                s.stockTitle,
+                style: const TextStyle(
+                  fontWeight: FontWeight.w800,
+                  color: _deepTeal,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (record == null) ...[
+            Text(s.stockEmptyHint, style: const TextStyle(height: 1.45)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => _recordStock(medicine),
+              icon: const Icon(Icons.add_box_outlined),
+              label: Text(s.recordStock),
+            ),
+          ] else ...[
+            Text(
+              '${s.stockOnHand(formatUnits(record.unitsOnHand))} · '
+              '${s.stockRecordedOn(_formatDate(record.updatedOn))}',
+              style: const TextStyle(height: 1.45),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              status.daysLeft == null
+                  ? s.stockUnknownDays
+                  : s.stockDaysLeft(
+                      status.daysLeft!,
+                      _formatDate(status.runOutDate!),
+                    ),
+              style: const TextStyle(height: 1.45),
+            ),
+            if (status.shortfall != null && status.shortfall! > 0) ...[
+              const SizedBox(height: 4),
+              Text(
+                s.stockShortfall(formatUnits(status.shortfall!)),
+                style: const TextStyle(height: 1.45),
+              ),
+            ],
+            if (status.level == StockLevel.low) ...[
+              const SizedBox(height: 8),
+              _warningBox(s.stockLow),
+            ],
+            if (status.level == StockLevel.outOfStock) ...[
+              const SizedBox(height: 8),
+              _warningBox(s.stockOut, danger: true),
+            ],
+            const SizedBox(height: 6),
+            Text(
+              s.stockHint,
+              style: const TextStyle(
+                fontSize: 12,
+                color: Colors.black54,
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () => _recordStock(medicine),
+                  icon: const Icon(Icons.edit_outlined, size: 18),
+                  label: Text(s.updateStock),
+                ),
+                TextButton.icon(
+                  onPressed: () => _clearStock(medicine),
+                  icon: const Icon(Icons.delete_outline, size: 18),
+                  label: Text(s.removeStock),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
   }
 
   Future<void> _editDoseTimes() async {
@@ -858,6 +1032,10 @@ class _HomeScreenState extends State<HomeScreen> {
                       style: const TextStyle(height: 1.5),
                     ),
                   ],
+                  if (medicine.parsed) ...[
+                    const SizedBox(height: 12),
+                    _stockSection(medicine),
+                  ],
                   for (final warning in medicine.warnings)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -878,16 +1056,20 @@ class _HomeScreenState extends State<HomeScreen> {
     side: BorderSide.none,
   );
 
-  Widget _warningBox(String text) => Container(
+  Widget _warningBox(String text, {bool danger = false}) => Container(
     padding: const EdgeInsets.all(10),
     decoration: BoxDecoration(
-      color: const Color(0xFFFFF3DC),
+      color: danger ? const Color(0xFFFDECEA) : const Color(0xFFFFF3DC),
       borderRadius: BorderRadius.circular(10),
     ),
     child: Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Icon(Icons.warning_amber_outlined, color: _amber, size: 18),
+        Icon(
+          danger ? Icons.error_outline : Icons.warning_amber_outlined,
+          color: danger ? const Color(0xFFB3261E) : _amber,
+          size: 18,
+        ),
         const SizedBox(width: 8),
         Expanded(child: Text(text, style: const TextStyle(fontSize: 13))),
       ],
