@@ -1,4 +1,4 @@
-/// DawaiAI v0.5.0 — a Pakistan-first, Urdu-friendly, offline prescription
+/// DawaiAI v0.6.0 — a Pakistan-first, Urdu-friendly, offline prescription
 /// organiser.
 ///
 /// Honest scope: there is no OCR, no AI model, and no medical advice in
@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'l10n/strings.dart';
 import 'models/medicine.dart';
 import 'models/profile.dart';
+import 'services/as_needed_log.dart';
 import 'services/course_summary.dart';
 import 'services/dose_history.dart';
 import 'services/medicine_repository.dart';
@@ -101,6 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
   static const _schedule = ScheduleGenerator();
   static const _history = DoseHistory();
   static const _stockTracker = StockTracker();
+  static const _asNeededLog = AsNeededLog();
 
   late List<Medicine> _medicines = widget.repository.loadMedicines();
   late List<FamilyProfile> _profiles = widget.repository.loadProfiles();
@@ -128,6 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _medicines.where((m) => m.profileId == _activeProfileId).toList();
   late final Set<String> _taken = widget.repository.loadTaken();
   late final Map<String, StockRecord> _stock = widget.repository.loadStock();
+  late List<AsNeededEntry> _asNeeded = widget.repository.loadAsNeeded();
   late DoseTimeConfig _doseTimes = widget.repository.loadDoseTimes();
   int _tab = 0;
 
@@ -171,10 +174,12 @@ class _HomeScreenState extends State<HomeScreen> {
       _medicines.removeWhere((m) => m.id == medicine.id);
       _taken.removeWhere((key) => key.startsWith('${medicine.id}|'));
       _stock.remove(medicine.id);
+      _asNeeded.removeWhere((e) => e.medicineId == medicine.id);
     });
     await _persistMedicines();
     await widget.repository.saveTaken(_taken);
     await widget.repository.saveStock(_stock);
+    await widget.repository.saveAsNeeded(_asNeeded);
   }
 
   Future<void> _switchProfile(FamilyProfile profile) async {
@@ -265,6 +270,7 @@ class _HomeScreenState extends State<HomeScreen> {
       _medicines.removeWhere((m) => m.profileId == profile.id);
       _taken.removeWhere((key) => removedIds.contains(key.split('|').first));
       _stock.removeWhere((id, _) => removedIds.contains(id));
+      _asNeeded.removeWhere((e) => removedIds.contains(e.medicineId));
       if (_activeProfileId == profile.id) {
         _activeProfileId = defaultProfileId;
       }
@@ -274,6 +280,7 @@ class _HomeScreenState extends State<HomeScreen> {
     await _persistMedicines();
     await widget.repository.saveTaken(_taken);
     await widget.repository.saveStock(_stock);
+    await widget.repository.saveAsNeeded(_asNeeded);
   }
 
   Future<void> _recordStock(Medicine medicine) async {
@@ -443,6 +450,155 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  Future<void> _recordAsNeeded(Medicine medicine) async {
+    final controller = TextEditingController();
+    final note = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(s.asNeededTitle),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(medicine.displayName),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              autofocus: true,
+              decoration: InputDecoration(labelText: s.asNeededNoteLabel),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(s.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, controller.text.trim()),
+            child: Text(s.saveRecord),
+          ),
+        ],
+      ),
+    );
+    if (note == null || !mounted) return;
+    final now = DateTime.now();
+    setState(() {
+      _asNeeded = [
+        ..._asNeeded,
+        AsNeededEntry(
+          id: 'asneeded-${now.microsecondsSinceEpoch}',
+          medicineId: medicine.id,
+          takenAt: now,
+          note: note,
+        ),
+      ];
+    });
+    await widget.repository.saveAsNeeded(_asNeeded);
+  }
+
+  Future<void> _deleteAsNeeded(AsNeededEntry entry) async {
+    setState(() => _asNeeded.removeWhere((e) => e.id == entry.id));
+    await widget.repository.saveAsNeeded(_asNeeded);
+  }
+
+  String _formatDateTime(DateTime when) {
+    final hour = when.hour % 12 == 0 ? 12 : when.hour % 12;
+    final minute = when.minute.toString().padLeft(2, '0');
+    final period = when.hour < 12 ? 'AM' : 'PM';
+    return '${_formatDate(when)}, $hour:$minute $period';
+  }
+
+  Widget _asNeededSection(Medicine medicine) {
+    final entries = _asNeededLog.entriesFor(_asNeeded, medicine.id);
+    final last = entries.isEmpty ? null : entries.first;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFFF3DC),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(Icons.history_outlined, color: _teal, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  s.asNeededTitle,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: _deepTeal,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          if (entries.isEmpty)
+            Text(s.asNeededEmpty, style: const TextStyle(height: 1.45))
+          else ...[
+            Text(
+              s.asNeededCounts(
+                _asNeededLog.countOn(_asNeeded, medicine.id, _today),
+                _asNeededLog.countLastSevenDays(_asNeeded, medicine.id, _today),
+              ),
+              style: const TextStyle(height: 1.45),
+            ),
+            if (last != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                s.asNeededLast(_formatDateTime(last.takenAt)),
+                style: const TextStyle(height: 1.45),
+              ),
+            ],
+            for (final entry in entries.take(7))
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: Text(
+                        entry.note.isEmpty
+                            ? _formatDateTime(entry.takenAt)
+                            : '${_formatDateTime(entry.takenAt)}: '
+                                  '${entry.note}',
+                        style: const TextStyle(height: 1.4),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: s.deleteRecord,
+                    onPressed: () => _deleteAsNeeded(entry),
+                    icon: const Icon(Icons.delete_outline, size: 18),
+                  ),
+                ],
+              ),
+          ],
+          const SizedBox(height: 6),
+          Text(
+            s.asNeededHint,
+            style: const TextStyle(
+              fontSize: 12,
+              color: Colors.black54,
+              height: 1.45,
+            ),
+          ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _recordAsNeeded(medicine),
+            icon: const Icon(Icons.add_circle_outline),
+            label: Text(s.recordTakenNow),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editDoseTimes() async {
     var config = _doseTimes;
     await showModalBottomSheet<void>(
@@ -501,6 +657,7 @@ class _HomeScreenState extends State<HomeScreen> {
       today: _today,
       urdu: s.isUrdu,
       profileName: _profileLabel(_activeProfile),
+      asNeeded: _asNeeded,
     );
     await showModalBottomSheet<void>(
       context: context,
@@ -1035,6 +1192,10 @@ class _HomeScreenState extends State<HomeScreen> {
                   if (medicine.parsed) ...[
                     const SizedBox(height: 12),
                     _stockSection(medicine),
+                  ],
+                  if (_asNeededLog.isAsNeeded(medicine)) ...[
+                    const SizedBox(height: 12),
+                    _asNeededSection(medicine),
                   ],
                   for (final warning in medicine.warnings)
                     Padding(
