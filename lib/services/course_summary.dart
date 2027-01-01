@@ -8,6 +8,7 @@
 library;
 
 import '../models/medicine.dart';
+import 'as_needed_log.dart';
 import 'schedule_generator.dart';
 
 class CourseSummary {
@@ -25,6 +26,7 @@ class CourseSummary {
     required DateTime today,
     bool urdu = false,
     String profileName = '',
+    List<AsNeededEntry> asNeeded = const [],
   }) {
     final day = dateOnly(today);
     final lines = <String>[
@@ -58,11 +60,41 @@ class CourseSummary {
       }
 
       if (!medicine.parsed || medicine.slots.isEmpty) {
-        lines.add(
-          urdu
-              ? '   اوقات سمجھ نہیں آئے، اس لیے کوئی ٹائم ٹیبل نہیں بنا۔'
-              : '   Schedule not recognised, so no timetable was made.',
-        );
+        const log = AsNeededLog();
+        if (log.isAsNeeded(medicine)) {
+          final todayCount = log.countOn(asNeeded, medicine.id, day);
+          final weekCount = log.countLastSevenDays(asNeeded, medicine.id, day);
+          final last = log.lastEntry(asNeeded, medicine.id);
+          lines.add(
+            urdu
+                ? '   ضرورت پر (SOS / PRN) لکھی گئی ہے، اس لیے کوئی '
+                      'ٹائم ٹیبل نہیں بنا۔'
+                : '   Written as needed (SOS / PRN), so no fixed '
+                      'timetable was made.',
+          );
+          lines.add(
+            urdu
+                ? '   ریکارڈ کی گئی خوراکیں: آج $todayCount، '
+                      'پچھلے 7 دن $weekCount۔'
+                : '   Recorded doses: $todayCount today, '
+                      '$weekCount in the last 7 days.',
+          );
+          if (last != null) {
+            lines.add(
+              urdu
+                  ? '   آخری بار ریکارڈ: ${_formatDate(last.takenAt)}'
+                        '${last.note.isEmpty ? '' : '، نوٹ: ${last.note}'}'
+                  : '   Last recorded: ${_formatDate(last.takenAt)}'
+                        '${last.note.isEmpty ? '' : ', note: ${last.note}'}',
+            );
+          }
+        } else {
+          lines.add(
+            urdu
+                ? '   اوقات سمجھ نہیں آئے، اس لیے کوئی ٹائم ٹیبل نہیں بنا۔'
+                : '   Schedule not recognised, so no timetable was made.',
+          );
+        }
         lines.add('');
         continue;
       }
