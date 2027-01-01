@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/medicine.dart';
 import '../models/profile.dart';
+import 'as_needed_log.dart';
 import 'schedule_generator.dart';
 import 'stock_tracker.dart';
 
@@ -24,6 +25,7 @@ class MedicineRepository {
   static const _profilesKey = 'dawai_profiles_v1';
   static const _activeProfileKey = 'dawai_active_profile_v1';
   static const _stockKey = 'dawai_stock_v1';
+  static const _asNeededKey = 'dawai_as_needed_v1';
 
   static Future<MedicineRepository> load() async {
     return MedicineRepository(await SharedPreferences.getInstance());
@@ -138,6 +140,34 @@ class MedicineRepository {
       jsonEncode({
         for (final entry in stock.entries) entry.key: entry.value.toJson(),
       }),
+    );
+  }
+
+  /// Recorded as-needed (SOS / PRN) doses. Corrupt storage loads
+  /// empty and invalid entries are skipped, never repaired.
+  List<AsNeededEntry> loadAsNeeded() {
+    final raw = _prefs.getString(_asNeededKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      final decoded = jsonDecode(raw) as List<dynamic>;
+      final entries = <AsNeededEntry>[];
+      for (final item in decoded) {
+        try {
+          entries.add(AsNeededEntry.fromJson(item as Map<String, dynamic>));
+        } catch (_) {
+          // Skip this entry, keep the valid ones.
+        }
+      }
+      return entries;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveAsNeeded(List<AsNeededEntry> entries) async {
+    await _prefs.setString(
+      _asNeededKey,
+      jsonEncode(entries.map((e) => e.toJson()).toList()),
     );
   }
 
