@@ -212,4 +212,28 @@ class AppStrings {
     'یہ صرف آپ کے لکھے ہوئے عدد اور شیڈول پر مبنی ہے۔ '
         'مزید خریدیں تو اسے تازہ کریں۔',
   );
+  String get asNeededTitle =>
+      _pick('As needed (SOS / PRN) log', 'ضرورت پر (SOS / PRN) ریکارڈ');
+  String get asNeededHint => _pick(
+    'This only records when you say you took it. It does not say '
+        'whether or how often to take it. Follow your doctor or '
+        'pharmacist.',
+    'یہ صرف یہ لکھتا ہے کہ آپ نے کب لی۔ یہ نہیں بتاتا کہ لینی چاہیے '
+        'یا کتنی بار لینی چاہیے۔ اپنے ڈاکٹر یا فارماسسٹ کی ہدایت پر عمل کریں۔',
+  );
+  String get asNeededEmpty =>
+      _pick('No doses recorded yet.', 'ابھی کوئی خوراک نہیں لکھی گئی۔');
+  String get recordTakenNow => _pick('Record taken now', 'ابھی لی، لکھیں');
+  String get asNeededNoteLabel => _pick(
+    'Note (optional), for example why you took it',
+    'نوٹ (اختیاری)، مثلاً کیوں لی',
+  );
+  String get saveRecord => _pick('Save record', 'ریکارڈ محفوظ کریں');
+  String get deleteRecord => _pick('Delete this record', 'یہ ریکارڈ حذف کریں');
+  String asNeededCounts(int today, int lastSevenDays) => _pick(
+    'Recorded today: $today. Last 7 days: $lastSevenDays.',
+    'آج لکھی گئی: $today۔ پچھلے 7 دن: $lastSevenDays۔',
+  );
+  String asNeededLast(String when) =>
+      _pick('Last recorded: $when', 'آخری بار لکھی گئی: $when');
 }
