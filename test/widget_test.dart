@@ -267,4 +267,56 @@ void main() {
     expect(find.text('Update stock'), findsOneWidget);
     expect(repository.loadStock()['para']!.unitsOnHand, 6);
   });
+
+  testWidgets('as-needed medicine can record a dose with a note', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final repository = await MedicineRepository.load();
+    const parser = PrescriptionParser();
+    final medicine = parser.parseLine(
+      'Tab Paracetamol 500mg SOS',
+      startDate: DateTime.now(),
+      id: 'sos',
+    );
+    await repository.saveMedicines([medicine]);
+    tester.view.physicalSize = const Size(900, 2600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(DawaiApp(repository: repository));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Medicines'));
+    await tester.pumpAndSettle();
+    expect(find.text('As needed (SOS / PRN) log'), findsOneWidget);
+    expect(find.text('No doses recorded yet.'), findsOneWidget);
+    expect(
+      find.textContaining('does not say whether or how often'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text('Record taken now'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'pain',
+    );
+    await tester.tap(find.text('Save record'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Recorded today: 1. Last 7 days: 1.'), findsOneWidget);
+    expect(find.textContaining('Last recorded:'), findsOneWidget);
+    expect(find.textContaining(': pain'), findsOneWidget);
+    expect(repository.loadAsNeeded(), hasLength(1));
+    expect(repository.loadAsNeeded().single.note, 'pain');
+
+    await tester.tap(find.byTooltip('Delete this record'));
+    await tester.pumpAndSettle();
+    expect(find.text('No doses recorded yet.'), findsOneWidget);
+    expect(repository.loadAsNeeded(), isEmpty);
+  });
 }
